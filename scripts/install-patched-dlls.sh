@@ -27,6 +27,18 @@ if [ -n "$1" ]; then
 fi
 [ -f "$OUT/x86/propsys.dll" ] || { echo "No patched DLLs yet: pass the build folder"; exit 1; }
 [ -f "$OUT/x86/gdiplus.dll" ] || { echo "No patched gdiplus yet: rebuild with the current patch and pass the build folder"; exit 1; }
+# Check all six before changing anything, so a missing one can't leave the prefix half patched
+for arch in x86 x64; do
+    for dll in propsys windows.devices.enumeration gdiplus; do
+        [ -f "$OUT/$arch/$dll.dll" ] || { echo "Missing $arch/$dll.dll: pass the full build folder again"; exit 1; }
+    done
+done
+[ -d "$P" ] || { echo "Design Space isn't installed in $WINEPREFIX"; exit 1; }
+
+# Stop this prefix's Wine (closes Design Space): DLLs it has loaded stay in use until then
+echo "Closing Design Space and Wine for $WINEPREFIX"
+wineserver -k 2>/dev/null || true
+wineserver -w 2>/dev/null || true
 
 # Blank Wine's builtin marker so the loader uses these copies instead of the stock builtins
 for f in "$OUT"/x86/*.dll "$OUT"/x64/*.dll; do
@@ -40,17 +52,25 @@ done
 
 # propsys: Wine 11.17 loads it from the helper's own folder (CricutDevice.exe is 32-bit,
 # CricutDeviceIO.exe 64-bit); Wine 11.21 loads it from the system folder, so it goes in both places.
-cp "$OUT/x86/propsys.dll" "$P/device-common/"
-cp "$OUT/x86/propsys.dll" "$P/device-common-next/"
-cp "$OUT/x64/propsys.dll" "$P/cricut-device-io/"
+# A Design Space update can rename or drop a helper folder: skip it with a warning, don't stop halfway.
+for pair in "device-common:x86" "device-common-next:x86" "cricut-device-io:x64"; do
+    dir=${pair%%:*}; arch=${pair##*:}
+    if [ -d "$P/$dir" ]; then
+        cp --remove-destination "$OUT/$arch/propsys.dll" "$P/$dir/"
+    else
+        echo "Warning: no plugins/$dir in this Design Space version; skipped it"
+    fi
+done
 
 # propsys: see above. windows.devices.enumeration: WinRT loads it by full system path.
 # gdiplus: a Wine "known DLL", always loaded from the system folder, so a copy next to the helper is ignored.
 for pair in "syswow64:x86" "system32:x64"; do
     dir=${pair%%:*}; arch=${pair##*:}
     for dll in propsys windows.devices.enumeration gdiplus; do
-        [ -f "$W/$dir/$dll.dll.orig" ] || cp "$W/$dir/$dll.dll" "$W/$dir/$dll.dll.orig"
-        cp "$OUT/$arch/$dll.dll" "$W/$dir/"
+        if [ -f "$W/$dir/$dll.dll" ] && [ ! -f "$W/$dir/$dll.dll.orig" ]; then
+            cp "$W/$dir/$dll.dll" "$W/$dir/$dll.dll.orig"
+        fi
+        cp --remove-destination "$OUT/$arch/$dll.dll" "$W/$dir/"
     done
 done
 

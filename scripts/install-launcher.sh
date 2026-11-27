@@ -49,8 +49,11 @@ DESKTOP
 for _ in $(seq 30); do pgrep -f winemenubuilder >/dev/null || break; sleep 1; done
 rm -f "$DESKTOP_DIR/Cricut Design Space.desktop" "$DESKTOP_DIR/Cricut Design Space.lnk" \
       "$APPS/wine/Programs/Cricut Design Space.desktop"
-# Wine's file associations for this prefix (.reg, .chm, .vbs, ...)
-grep -l -F "$WINEPREFIX" "$APPS"/wine-extension-*.desktop 2>/dev/null | xargs -r rm
+# Wine's file associations for this prefix (.reg, .chm, .vbs, ...). Wine writes
+# Exec=env "WINEPREFIX=<prefix>" ..., so match that exactly: not other prefixes that start the same.
+for f in "$APPS"/wine-extension-*.desktop; do
+    [ -f "$f" ] && grep -q -F "\"WINEPREFIX=$WINEPREFIX\"" "$f" && rm -f -- "$f"
+done
 
 update-desktop-database "$APPS" 2>/dev/null || true
 xdg-mime default cricut-design-space.desktop x-scheme-handler/cricut

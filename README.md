@@ -5,7 +5,8 @@ Cricut Design Space 10.7 runs under Wine on Linux and cuts over USB. Sign-in, de
 > **Made by AI.** The investigation, every script, the Wine patch and this README were done by an AI assistant, Claude (Anthropic), working on my PC. I set the goal, ran the tests with my own machine, reported what I saw, and checked that it cuts. Read the scripts before running them, and treat the patch as untested beyond the setup below.
 
 **Changes**
-- **2026-11-02:** Fix for Wine 11.21, where the cutter stopped connecting ("Exit Code 5" in the log). Pull the repo, close Design Space, run `wineserver -k`, then `./scripts/install-patched-dlls.sh`.
+- **2026-11-27:** `install-patched-dlls.sh` now closes Design Space itself and checks every DLL before changing anything. Re-running the download skips a file that's already there.
+- **2026-11-02:** Fix for Wine 11.21, where the cutter stopped connecting ("Exit Code 5" in the log). Pull the repo, then run `./scripts/install-patched-dlls.sh` (it closes Design Space itself).
 
 Out of the box it fails in several places. These are the fixes, in the order you hit them:
 
@@ -31,17 +32,16 @@ The short version for Wine 11.17 or 11.20. Steps 1–6 below explain each comman
 
    ```bash
    # Step 1: install Design Space
-   ./scripts/download-installer.sh ~/Downloads
+   INSTALLER="$(./scripts/download-installer.sh ~/Downloads)"
    export WINEPREFIX="$HOME/Games/cricut"
    mkdir -p ~/Games
    WINEDLLOVERRIDES="mscoree,mshtml=" wine wineboot -i
-   wine ~/Downloads/CricutDesignSpace-Install-v*.exe /S
+   wine "$INSTALLER" /S
 
    # Step 2: launcher, menu entry and web login
    ./scripts/install-launcher.sh
 
    # Step 4: patched DLLs (use the folder you unpacked)
-   wineserver -k
    ./scripts/install-patched-dlls.sh ~/Downloads/cricut-wine-11.20-patched-dlls
 
    # Step 5: serial port in raw mode
@@ -194,11 +194,11 @@ The box shares your home folder, so the prefix, scripts and Design Space's files
 Use a fresh 64-bit prefix. No winetricks or extra runtimes are needed, and no Windows PC: `scripts/download-installer.sh` reads Cricut's public update manifest (`software.cricut.com/prod/win32-x64/latest.json`), downloads the current full installer (about 360 MB) and checks its SHA-512 hash.
 
 ```bash
-./scripts/download-installer.sh ~/Downloads
+INSTALLER="$(./scripts/download-installer.sh ~/Downloads)"
 export WINEPREFIX="$HOME/Games/cricut"
 mkdir -p ~/Games
 WINEDLLOVERRIDES="mscoree,mshtml=" wine wineboot -i
-wine ~/Downloads/CricutDesignSpace-Install-v*.exe /S
+wine "$INSTALLER" /S
 ```
 
 Wine won't create the prefix if `~/Games` doesn't exist. The `WINEDLLOVERRIDES` line skips Wine's prompts to install Mono and Gecko: Design Space doesn't need either, and while the Mono prompt waits for a click, the installer fails (`could not load kernel32.dll`).
@@ -292,10 +292,9 @@ make -j"$(nproc)" dlls/propsys/all dlls/windows.devices.enumeration/all dlls/gdi
 
 ### Install
 
-Close Design Space first; overwriting DLLs it has loaded can crash it.
+The script closes Design Space and stops the prefix's Wine first: DLLs it has loaded stay in use until then.
 
 ```bash
-wineserver -k
 "$REPO/scripts/install-patched-dlls.sh" ~/cricut-wine/build   # first time (or the unpacked prebuilt folder)
 "$REPO/scripts/install-patched-dlls.sh"                       # after a Design Space update
 ```
