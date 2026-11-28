@@ -35,3 +35,5 @@ Close Design Space and run `wineserver -k` before installing DLLs.
 - Scripts: `#!/bin/bash`, SPDX `GPL-3.0-or-later` header with `Copyright (C) 2026 visner`, short comments explaining the Wine/Windows reason behind each step. Patches are LGPL-2.1-or-later (Wine's license).
 - README style: plain, short sentences; say what was tested and on which version, and mark untested things as untested. It states it was made by AI; keep that.
 - Remotes: `origin` fetches from the user's Gitea and pushes to both Gitea and GitHub (`Visner-org/Cricut-Design-Space-Linux-Fix`, where the prebuilt DLL zip is a GitHub release). Push only when asked.
+
+**After every push:** update this project's section in `~/.claude/notes/need-to-do.md` (still open / now done), show me the change, and ask if anything else needs adding.

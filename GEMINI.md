@@ -7,3 +7,5 @@
 - Review for: steps that break on other distros or Wine versions, wrong README steps, unsafe scripts. Not: server hardening.
 
 How it fits together: `CLAUDE.md`.
+
+**After every push:** update this project's section in `~/.claude/notes/need-to-do.md` (still open / now done), show me the change, and ask if anything else needs adding.
