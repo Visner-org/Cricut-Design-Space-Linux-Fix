@@ -8,4 +8,3 @@
 
 How it fits together: `CLAUDE.md`.
 
-**After every push:** update this project's section in `~/.claude/notes/need-to-do.md` (still open / now done), show me the change, and ask if anything else needs adding.
