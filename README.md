@@ -5,6 +5,7 @@ Cricut Design Space 10.7 runs under Wine on Linux and cuts over USB. Sign-in, de
 > **Made by AI.** The investigation, every script, the Wine patch and this README were done by an AI assistant, Claude (Anthropic), working on my PC. I set the goal, ran the tests with my own machine, reported what I saw, and checked that it cuts. Read the scripts before running them, and treat the patch as untested beyond the setup below.
 
 **Changes**
+- **2026-12-02:** Safer launcher and installer: a prefix path with quotes or `$` can't run anything, the log is private to you and starts a new file at 5 MB, and the menu entry copes with spaces in your home path. Pull the repo and run `./scripts/install-launcher.sh` again.
 - **2026-11-27:** `install-patched-dlls.sh` now closes Design Space itself and checks every DLL before changing anything. Re-running the download skips a file that's already there.
 - **2026-11-02:** Fix for Wine 11.21, where the cutter stopped connecting ("Exit Code 5" in the log). Pull the repo, then run `./scripts/install-patched-dlls.sh` (it closes Design Space itself).
 
@@ -369,10 +370,10 @@ To see what the helper does, start Design Space from a terminal with serial and 
 
 ```bash
 cd "$HOME/Games/cricut/drive_c/users/$USER/AppData/Local/Programs/Cricut Design Space"
-WINEPREFIX="$HOME/Games/cricut" WINEDEBUG=-all,+comm,+file,err+all wine "Cricut Design Space.exe" </dev/null >/tmp/cds-trace.log 2>&1
+(umask 077; WINEPREFIX="$HOME/Games/cricut" WINEDEBUG=-all,+comm,+file,err+all wine "Cricut Design Space.exe" </dev/null >"$HOME/Games/cricut/cds-trace.log" 2>&1)
 ```
 
-The log gets large (hundreds of MB) within minutes, so use it for one test. It can contain your login code, so check it before sharing.
+The log gets large (hundreds of MB) within minutes, so use it for one test. It can contain your login code (the file is private to your user), so check it before sharing.
 
 ## Upstream status
 

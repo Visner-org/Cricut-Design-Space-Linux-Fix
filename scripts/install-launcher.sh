@@ -11,26 +11,50 @@ APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 
 mkdir -p "$BIN" "$APPS" "${XDG_CONFIG_HOME:-$HOME/.config}"
-install -m 755 "$(dirname "$0")/cricut-design-space" "$BIN/cricut-design-space"
-# Bake in the prefix so a non-default WINEPREFIX keeps working from the menu
-sed -i "s|^export WINEPREFIX=.*|export WINEPREFIX=\"$WINEPREFIX\" WINEDEBUG=-all WINEDLLOVERRIDES=\"winemenubuilder.exe=d\"|" "$BIN/cricut-design-space"
+# Bake in the prefix (and the Wine folder, below) so a non-default WINEPREFIX keeps working from the
+# menu. The values are written with printf %q, never pasted into sed or a double-quoted string, so
+# a path with quotes, $ or backticks can't run anything when the launcher starts. A WINEPREFIX set
+# by whoever starts the launcher still wins.
+WINEPREFIX="$(realpath -m "$WINEPREFIX")"
 
 # Wine that is only on PATH in this shell (WineHQ's packages unpacked into a folder, a custom
 # build): the menu entry starts with the desktop's PATH and would run another Wine or none at all,
 # so bake this Wine's folder into the launcher.
 WINE_DIR="$(dirname "$(command -v wine || echo /usr/bin/wine)")"
+BAKE_PATH=
 case ":/usr/bin:/bin:/usr/local/bin:$HOME/.local/bin:" in
     *":$WINE_DIR:"*) ;;
-    *) sed -i "s|^export WINEPREFIX=|export PATH=\"$WINE_DIR:\$PATH\" WINEPREFIX=|" "$BIN/cricut-design-space" ;;
+    *) BAKE_PATH=1 ;;
 esac
+
+TMP="$(mktemp "$BIN/.cricut-design-space.XXXXXX")"
+while IFS= read -r line || [ -n "$line" ]; do
+    if [[ $line == 'export WINEPREFIX='* ]]; then
+        [ -n "$BAKE_PATH" ] && printf 'export PATH=%q:"$PATH"\n' "$WINE_DIR"
+        printf 'export WINEPREFIX=${WINEPREFIX:-%q} WINEDEBUG=-all WINEDLLOVERRIDES="winemenubuilder.exe=d"\n' "$WINEPREFIX"
+    else
+        printf '%s\n' "$line"
+    fi
+done < "$(dirname "$0")/cricut-design-space" > "$TMP"
+chmod 755 "$TMP"
+mv -f "$TMP" "$BIN/cricut-design-space"
 
 # Wine exported from a distrobox (Bazzite and other immutable distros): run the whole
 # launcher inside the box, so its log redirect gives Wine a real file, not a podman pipe (EBADF)
-EXEC="$BIN/cricut-design-space %u"
+# Exec= in a .desktop file: a path with spaces needs double quotes (and none of " ` $ \ is allowed)
+case "$BIN" in
+    *[\"\`\$\\]*) echo "Can't make a menu entry for $BIN: it contains a quote, backtick, \$ or backslash" >&2; exit 1 ;;
+    *" "*) EXEC="\"$BIN/cricut-design-space\" %u" ;;
+    *) EXEC="$BIN/cricut-design-space %u" ;;
+esac
 WINE_BIN="$(command -v wine || true)"
-if [ -n "$WINE_BIN" ] && grep -q '^# distrobox_binary' "$WINE_BIN"; then
-    BOX="$(sed -n 's/^# name: //p' "$WINE_BIN")"
-    EXEC="distrobox enter $BOX -- $EXEC"
+if [ -n "$WINE_BIN" ] && head -n 20 "$WINE_BIN" | grep -aq '^# distrobox_binary'; then
+    BOX="$(sed -n 's/^# name: //p' "$WINE_BIN" | head -n 1)"
+    if [[ "$BOX" =~ ^[A-Za-z0-9._-]+$ ]]; then
+        EXEC="distrobox enter $BOX -- $EXEC"
+    else
+        echo "Warning: couldn't read the distrobox name from $WINE_BIN; the menu entry starts the launcher outside the box" >&2
+    fi
 fi
 
 cat > "$APPS/cricut-design-space.desktop" <<DESKTOP
@@ -46,7 +70,7 @@ StartupWMClass=cricut design space.exe
 DESKTOP
 
 # Wine writes the installer's shortcuts a few seconds after it exits; wait so they aren't recreated after cleanup
-for _ in $(seq 30); do pgrep -f winemenubuilder >/dev/null || break; sleep 1; done
+for _ in $(seq 30); do pgrep -u "$(id -u)" -f winemenubuilder >/dev/null || break; sleep 1; done
 rm -f "$DESKTOP_DIR/Cricut Design Space.desktop" "$DESKTOP_DIR/Cricut Design Space.lnk" \
       "$APPS/wine/Programs/Cricut Design Space.desktop"
 # Wine's file associations for this prefix (.reg, .chm, .vbs, ...). Wine writes

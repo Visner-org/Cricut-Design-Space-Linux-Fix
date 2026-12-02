@@ -15,6 +15,15 @@ for p in /dev/serial/by-id/usb-*Cricut*-if00; do
     [ -L "$WINEPREFIX/dosdevices/com3" ] && ln -sfn "$tty" "$WINEPREFIX/dosdevices/com3"
     break
 done
-cd "$WINEPREFIX/drive_c/users/$USER/AppData/Local/Programs/Cricut Design Space" || exit 1
+# The log can hold sign-in codes: keep it private, and start a new one when it gets big
+LOG="$WINEPREFIX/cricut-design-space.log"
+if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 5242880 ]; then mv -f "$LOG" "$LOG.old"; fi
+[ -f "$LOG" ] || install -m 600 /dev/null "$LOG" 2>/dev/null
+chmod 600 "$LOG" 2>/dev/null
+if ! cd "$WINEPREFIX/drive_c/users/${USER:-$(id -un)}/AppData/Local/Programs/Cricut Design Space" 2>/dev/null; then
+    { echo "$(date '+%F %T') Design Space isn't installed in $WINEPREFIX"; } 2>/dev/null >>"$LOG"
+    echo "Design Space isn't installed in $WINEPREFIX" >&2
+    exit 1
+fi
 # Electron's main process crashes (EBADF) if stdio isn't a real file under Wine
-exec wine "Cricut Design Space.exe" "$@" </dev/null >>"$WINEPREFIX/cricut-design-space.log" 2>&1
+exec wine "Cricut Design Space.exe" "$@" </dev/null >>"$LOG" 2>&1
