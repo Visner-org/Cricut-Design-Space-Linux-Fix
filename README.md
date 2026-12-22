@@ -1,6 +1,6 @@
 # Cricut Design Space on Linux (Wine)
 
-Cricut Design Space 10.7 runs under Wine on Linux and cuts over USB. Sign-in, designing, connecting the machine, cutting and Print Then Cut all work on an Explore Air 2. A Maker 3 signs in, connects and cuts too (reported by a user on Design Space 10.11.128, see [Other machines](#other-machines)). No Windows VM needed. Tested on Nobara, Ubuntu 26.04, CachyOS and Bazzite.
+Cricut Design Space 10.7 runs under Wine on Linux and cuts over USB. Sign-in, designing, connecting the machine, cutting and Print Then Cut all work on an Explore Air 2. A Maker 3 signs in, connects and cuts too (reported by two users, on Design Space 10.11.128 and 10.16.114, see [Other machines](#other-machines)). No Windows VM needed. Tested on Nobara, Ubuntu 26.04, CachyOS and Bazzite.
 
 > **Made by AI.** The investigation, every script, the Wine patch and this README were done by an AI assistant, Claude (Anthropic), working on my PC. I set the goal, ran the tests with my own machine, reported what I saw, and checked that it cuts. Read the scripts before running them, and treat the patch as untested beyond the setup below.
 
@@ -77,17 +77,18 @@ The rest of this README is the detailed version.
 | Browser for login | Firefox (Flatpak) |
 | Printer | Epson ET-4760 and a CUPS PDF printer |
 
-Other Cricut machines should work the same way if they show up as a USB serial port (`/dev/ttyACM*`). There are two versions of the patch: one for Wine development releases (made on 11.17, also tested on 11.20) and one for 11.0 (the current stable release). The 11.0 one builds but hasn't been run with Design Space yet.
+Other Cricut machines should work the same way if they show up as a USB serial port (`/dev/ttyACM*`). There are two versions of the patch: one for Wine development releases (made on 11.17, also tested on 11.20, and reported working on 11.23) and one for 11.0 (the current stable release). The 11.0 one builds but hasn't been run with Design Space yet.
 
 ### Other machines
 
-Reported by a user on their own hardware, 2026-11-11:
+Reported by users on their own hardware, 2026-11-11 (Linux Mint) and 2026-12-22 (CachyOS):
 
 | Machine | Setup | Result |
 | --- | --- | --- |
 | Cricut Maker 3, USB `20d3:0028` | Linux Mint 22.3 (Ubuntu 24.04 base), WineHQ `wine-staging` 11.20 unpacked into a folder ([Before you start](#before-you-start-install-wine)), Design Space 10.11.128, DLLs built from `patches/wine-cricut.patch` | Installs, signs in (Chrome), connects over USB and cuts. Tested with Smart Paper Sticker Cardstock loaded without a mat, fine-point blade. Print Then Cut and Bluetooth untested |
+| Cricut Maker 3, USB `20d3:0028` | CachyOS (KDE), `wine-staging` 11.23 from the distro, Design Space 10.16.114, DLLs built from `patches/wine-cricut.patch` | Installs, signs in, connects over USB and cuts ([#6](https://github.com/Visner-org/Cricut-Design-Space-Linux-Fix/issues/6)). Print Then Cut and Bluetooth not reported |
 
-The same setup was then installed from scratch on a second Linux Mint 22.3 laptop, under a different user account, with the same Maker 3: it installs, signs in, connects and cuts.
+The Linux Mint setup was then installed from scratch on a second Linux Mint 22.3 laptop, under a different user account, with the same Maker 3: it installs, signs in, connects and cuts.
 
 The Maker 3 shows up the same way as the Explore Air 2: `cdc_acm` creates `/dev/ttyACM0`, and `scripts/cricut-registry.sh` registers it unchanged (it reads the product ID from the device).
 
@@ -101,7 +102,7 @@ Tested 2026-10-20 in virtual machines with the Explore Air 2 passed through over
 | CachyOS (KDE) | `wine-staging` 11.20 | Installs, signs in, connects |
 | Bazzite 44 (KDE) | WineHQ `winehq-staging` 11.20 in a distrobox | Installs, signs in (Flatpak Firefox), connects |
 
-Cutting and Print Then Cut were tested by the author on Nobara only. How to get Wine on each: [Before you start: install Wine](#before-you-start-install-wine).
+Cutting and Print Then Cut were tested by the author on Nobara only. Users have cut on Linux Mint and CachyOS ([Other machines](#other-machines)). How to get Wine on each: [Before you start: install Wine](#before-you-start-install-wine).
 
 ### Design Space versions
 
@@ -110,6 +111,7 @@ Cutting and Print Then Cut were tested by the author on Nobara only. How to get 
 | 10.7.106 | Works: sign-in, USB connect and cutting, including after power cycles. Print Then Cut works: the page prints with its registration marks, the machine reads them, and the cut lands within a millimetre |
 | 10.8.81 | Installs silently with `/S` from the full installer. Its device helpers are new builds but use the same Windows property names, so the patch should cover them. Cutting untested: the app downgraded itself to 10.7.106 within minutes (see below) |
 | 10.11.128 | Reported by a user on a Maker 3 (2026-11-11): installs silently with `/S`, signs in, connects over USB and cuts, with the 11.20 DLLs. It was the version `latest.json` listed and the app stayed on it for a day of use. Print Then Cut untested |
+| 10.16.114 | Reported by a user on a Maker 3 (2026-12-22): installs, signs in, connects over USB and cuts, with DLLs built for Wine 11.23. Print Then Cut not reported |
 
 **Design Space picks its own version.** `latest.json` lists the newest release, but the app follows the version Cricut assigns your account and will update or downgrade itself to match. Installing a newer version than your account's just gets reverted. Any version change, either way:
 
@@ -126,7 +128,7 @@ Blocking updates doesn't help: see [Updates: let them happen](#updates-let-them-
 | `scripts/cricut-design-space` | Launcher (Step 2) |
 | `scripts/install-launcher.sh` | Installs the launcher, menu entry and `cricut://` handler; removes Wine's shortcuts (Step 2) |
 | `scripts/cricut-registry.sh` | Registers the cutter as a USB serial device on COM3 (Step 3) |
-| `patches/wine-cricut.patch` | Wine patch for `propsys`, `windows.devices.enumeration` and `gdiplus`, for Wine development releases (11.17, 11.20) (Step 4) |
+| `patches/wine-cricut.patch` | Wine patch for `propsys`, `windows.devices.enumeration` and `gdiplus`, for Wine development releases (11.17, 11.20, 11.23) (Step 4) |
 | `patches/wine-11.0-cricut.patch` | The same patch for Wine 11.0 stable (Step 4) |
 | `scripts/install-patched-dlls.sh` | Installs the patched DLLs for Design Space's helpers only (Step 4) |
 | `udev/99-cricut-raw.rules` | Puts the cutter's serial port in raw mode (Step 5) |
@@ -135,7 +137,7 @@ All scripts use the prefix `~/Games/cricut`. Set `WINEPREFIX` to use another one
 
 ## Before you start: install Wine
 
-Use Wine Staging, version 11.17 or newer (11.20 tested; 11.21 connects with the 11.17 DLLs, cutting untested). Step 4 builds three DLLs from the same Wine version, so note which one you get (`wine --version`).
+Use Wine Staging, version 11.17 or newer (11.20 tested; 11.21 connects with the 11.17 DLLs, cutting untested; a user cuts on 11.23 with DLLs built for it). Step 4 builds three DLLs from the same Wine version, so note which one you get (`wine --version`).
 
 **Fedora and Nobara**: WineHQ's packages.
 
@@ -174,6 +176,8 @@ Run the rest of this guide in that same terminal, so the scripts find this Wine.
 ```bash
 sudo pacman -S wine-staging
 ```
+
+JediTove, who reported the CachyOS setup in [Other machines](#other-machines), wrote [a script](https://gist.github.com/JediTove/72c31b22b7e7eeb63c01a98c9e53d9bd) that does this whole guide for a Maker 3 on CachyOS or Arch. It isn't part of this repo and I haven't run it, so read it first.
 
 **Bazzite** (and other immutable Fedora-based distros): Bazzite has no Wine and discourages adding packages to the system, so install it in a [distrobox](https://distrobox.it/) and export the `wine` and `wineserver` commands to the host. The scripts then run unchanged.
 
@@ -255,7 +259,7 @@ On Wine 11.17 or 11.20 you can skip the build: download `cricut-wine-11.17-patch
 
 ### Build
 
-Use the Wine source that matches `wine --version`, and the matching patch: `wine-cricut.patch` for development releases (11.17, 11.20), `wine-11.0-cricut.patch` for 11.0. Set `V` below to your version. On 11.0, also swap `11.x` for `11.0` in the download URL and use `wine-11.0-cricut.patch`.
+Use the Wine source that matches `wine --version`, and the matching patch: `wine-cricut.patch` for development releases (11.17, 11.20, 11.23), `wine-11.0-cricut.patch` for 11.0. Set `V` below to your version. On 11.0, also swap `11.x` for `11.0` in the download URL and use `wine-11.0-cricut.patch`.
 
 You need `gcc`, `make`, `flex`, `bison` and `patch`:
 
