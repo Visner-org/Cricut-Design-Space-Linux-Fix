@@ -18,6 +18,7 @@ Out of the box it fails in several places. These are the fixes, in the order you
 5. **The machine stops answering mid-connect.** Linux opens the port in terminal mode, which mangles the binary protocol. A udev rule switches it to raw mode.
 6. **The Linux title bar hides the app's top bar.** One registry value fixes that.
 7. **Print Then Cut pages print black** around the design, and the registration marks disappear. A gap in Wine's `gdiplus`; the same patch as item 4 fixes it.
+8. **Design Space asks for Bluetooth although the cutter is on USB** (seen on a Maker 5). Wine 11.18 and later report the cutter's serial in lowercase, which doesn't match the one in your Cricut account. A one-line `setupapi` patch fixes it.
 
 Bluetooth was not tested and probably doesn't work: Wine's Bluetooth support for apps is mostly stubs.
 
@@ -87,6 +88,7 @@ Reported by users on their own hardware, 2026-11-11 (Linux Mint) and 2026-12-22 
 | --- | --- | --- |
 | Cricut Maker 3, USB `20d3:0028` | Linux Mint 22.3 (Ubuntu 24.04 base), WineHQ `wine-staging` 11.20 unpacked into a folder ([Before you start](#before-you-start-install-wine)), Design Space 10.11.128, DLLs built from `patches/wine-cricut.patch` | Installs, signs in (Chrome), connects over USB and cuts. Tested with Smart Paper Sticker Cardstock loaded without a mat, fine-point blade. Print Then Cut and Bluetooth untested |
 | Cricut Maker 3, USB `20d3:0028` | CachyOS (KDE), `wine-staging` 11.23 from the distro, Design Space 10.16.114, DLLs built from `patches/wine-cricut.patch` | Installs, signs in, connects over USB and cuts ([#6](https://github.com/Visner-org/Cricut-Design-Space-Linux-Fix/issues/6)). Print Then Cut and Bluetooth not reported |
+| Cricut Maker 5, USB `20d3:0034` | Omarchy (Arch), `wine` 11.23 from the distro, Design Space 10.16.114, DLLs built from `patches/wine-cricut.patch` and `patches/wine-11.18-setupapi.patch` | Connects over USB and cuts (two test cuts, loaded without a mat, the second after restarting Design Space), 2027-01-01. Without the `setupapi` patch it asked for Bluetooth. Print Then Cut and Bluetooth untested |
 
 The Linux Mint setup was then installed from scratch on a second Linux Mint 22.3 laptop, under a different user account, with the same Maker 3: it installs, signs in, connects and cuts.
 
@@ -130,6 +132,7 @@ Blocking updates doesn't help: see [Updates: let them happen](#updates-let-them-
 | `scripts/cricut-registry.sh` | Registers the cutter as a USB serial device on COM3 (Step 3) |
 | `patches/wine-cricut.patch` | Wine patch for `propsys`, `windows.devices.enumeration` and `gdiplus`, for Wine development releases (11.17, 11.20, 11.23) (Step 4) |
 | `patches/wine-11.0-cricut.patch` | The same patch for Wine 11.0 stable (Step 4) |
+| `patches/wine-11.18-setupapi.patch` | Extra patch for `setupapi`, for Wine 11.18 to 11.23 only (Step 4) |
 | `scripts/install-patched-dlls.sh` | Installs the patched DLLs for Design Space's helpers only (Step 4) |
 | `udev/99-cricut-raw.rules` | Puts the cutter's serial port in raw mode (Step 5) |
 
@@ -251,11 +254,15 @@ Print Then Cut hits a third gap. Design Space's printer helper, `plugins/system-
 
 - **`gdiplus`** sends an unscaled image with transparency to a printer as a plain copy, so transparent pixels print as black. The page comes out black around the design and the registration marks vanish into it. Scaled images were already blended onto white; the patch sends unscaled ones the same way.
 
-You only rebuild these three DLLs, not all of Wine, and they're used by Design Space's helpers alone. Your system Wine stays untouched.
+On Wine 11.18 and later there's a fourth:
+
+- **`setupapi`** lowercases the last part of a device's instance ID, which for the cutter is its serial number. Design Space compares it, case included, with the uppercase serial registered to your account. On a Maker 5 they didn't match, so Design Space ignored the USB connection and asked for Bluetooth. `wine-11.18-setupapi.patch` keeps it uppercase, as Wine 11.17 and older do. Maker 3 users cut on 11.20 and 11.23 without this patch, so not every setup needs it.
+
+You only rebuild these DLLs, not all of Wine, and they're used by Design Space's helpers alone. Your system Wine stays untouched.
 
 ### Prebuilt DLLs (Wine 11.17 and 11.20)
 
-On Wine 11.17 or 11.20 you can skip the build: download `cricut-wine-11.17-patched-dlls.zip` or `cricut-wine-11.20-patched-dlls.zip` from the [releases](https://github.com/Visner-org/Cricut-Design-Space-Linux-Fix/releases), unpack it, and pass its folder to the install script (see Install below) instead of a build folder. For any other Wine version, build them from source.
+On Wine 11.17 or 11.20 you can skip the build: download `cricut-wine-11.17-patched-dlls.zip` or `cricut-wine-11.20-patched-dlls.zip` from the [releases](https://github.com/Visner-org/Cricut-Design-Space-Linux-Fix/releases), unpack it, and pass its folder to the install script (see Install below) instead of a build folder. For any other Wine version, build them from source. These downloads don't include the `setupapi` fix; if Design Space asks for Bluetooth on Wine 11.20, build from source.
 
 ### Build
 
@@ -282,6 +289,8 @@ tar xf wine-$V.tar.xz
 tar xf llvm-mingw-20260922-ucrt-ubuntu-22.04-x86_64.tar.xz
 export PATH="$PWD/llvm-mingw-20260922-ucrt-ubuntu-22.04-x86_64/bin:$PATH"
 (cd wine-$V && patch -p1 < "$REPO/patches/wine-cricut.patch")
+# Wine 11.18 and later only:
+(cd wine-$V && patch -p1 < "$REPO/patches/wine-11.18-setupapi.patch")
 
 mkdir build && cd build
 ../wine-$V/configure --enable-archs=i386,x86_64 --disable-tests \
@@ -293,6 +302,7 @@ mkdir build && cd build
   --without-udev --without-sdl --without-pcap --without-pcsclite \
   --without-capi --without-gphoto --without-inotify --without-xinerama
 make -j"$(nproc)" dlls/propsys/all dlls/windows.devices.enumeration/all dlls/gdiplus/all
+make -j"$(nproc)" dlls/setupapi/all    # Wine 11.18 and later only
 ```
 
 ### Install
@@ -304,7 +314,7 @@ The script closes Design Space and stops the prefix's Wine first: DLLs it has lo
 "$REPO/scripts/install-patched-dlls.sh"                       # after a Design Space update
 ```
 
-Two Wine details shape this script. `WINEDLLPATH` can't override a built-in DLL, because Wine searches its own DLL folder first. And Wine swaps any file tagged "Wine builtin DLL" for its stock copy, so the script blanks that tag. It then puts `propsys.dll` next to the helpers, puts all three DLLs in the prefix's `system32`/`syswow64` (keeping the originals as `.orig`), and sets `native,builtin` overrides for `CricutDevice.exe`, `CricutDeviceIO.exe` and `CricutSystemPrinter.exe` only. `gdiplus` has to go in the system folder: it's one of Wine's "known DLLs", which are always loaded from there and stay mapped until `wineserver` stops, so restart Design Space after installing. Wine 11.21 also loads `propsys` from the system folder, so the copy next to the helpers isn't enough there.
+Two Wine details shape this script. `WINEDLLPATH` can't override a built-in DLL, because Wine searches its own DLL folder first. And Wine swaps any file tagged "Wine builtin DLL" for its stock copy, so the script blanks that tag. It then puts `propsys.dll` next to the helpers, puts all three DLLs in the prefix's `system32`/`syswow64` (keeping the originals as `.orig`), and sets `native,builtin` overrides for `CricutDevice.exe`, `CricutDeviceIO.exe` and `CricutSystemPrinter.exe` only. `gdiplus` has to go in the system folder: it's one of Wine's "known DLLs", which are always loaded from there and stay mapped until `wineserver` stops, so restart Design Space after installing. Wine 11.21 also loads `propsys` from the system folder, so the copy next to the helpers isn't enough there. If the build has a patched `setupapi`, it's installed the same way, for `CricutDevice.exe` and `CricutDeviceIO.exe` only; without one, the script skips it.
 
 The DLLs are saved in `~/Games/cricut/patched-dlls`, so after the first run you can delete `~/cricut-wine`. After a **Wine** update, rebuild from the matching Wine source and pass the new build folder.
 
@@ -362,6 +372,8 @@ Plain shapes in a solid color still work in those projects, which makes it look 
 | "USB Connection Failed" right away | The device helper keeps quitting (log shows `NativePluginDeviceCommonService … Exit Code 5`) | Step 4 |
 | Connect worked before, fails after Design Space changed version | Design Space updates (or downgrades) itself to the version Cricut assigns your account, which replaces the plugin folders and removes the patched `propsys.dll` | `scripts/install-patched-dlls.sh` |
 | Connect worked before, fails after a Wine update (log shows `Exit Code 5`) | Wine 11.21 loads `propsys` from the system folder; older versions of the install script only put it next to the helpers | Update this repo, close Design Space, run `scripts/install-patched-dlls.sh` |
+| Asks to turn on Bluetooth, or shows "Maker 5 - er 5", with the cutter on USB | Wine 11.18 and later lowercase the serial number | Build with `patches/wine-11.18-setupapi.patch` (Step 4) and run `scripts/install-patched-dlls.sh <build folder>` |
+| "Connection failed" over USB and the log shows `nack` for every request | Seen once on a Maker 5. It connected after Design Space was removed from a phone that had used the cutter over Bluetooth; the phone holding the connection is the likely cause, not confirmed | Close Design Space on phones and tablets, then click Connect |
 | Spinner never stops, or works once and not after a power cycle | Port is in terminal mode | Step 5 |
 | Stuck on "Connecting", and the machine then ignores everything until it's switched off and on | Seen twice in a day on a Maker 3 (Design Space 10.11.128). A log of the serial traffic showed the machine never answering one command that Design Space sends on every connect: `3d 00 24 24 24 00`, where `24 24 24` is `$$$`, the command-mode escape of the machine's Bluetooth module. Why it sometimes goes unanswered is unknown, and so is whether it happens on Windows | Switch the machine off and on, then connect again |
 | After that, the machine doesn't show up on USB at all; `dmesg` shows `device descriptor read/64, error -110` | The USB hub port got stuck after the hang (the machine itself was fine) | Move the cable to another USB port |
@@ -386,7 +398,7 @@ None of this is in Wine yet. The patch fills gaps in Wine rather than adding Cri
 Open questions:
 
 - Bluetooth connection is untested. Wine's `BluetoothAdapter.GetRadioAsync` is still a stub.
-- Tested on the Explore Air 2, and by a user on the Maker 3. Reports from other machines (Maker, Joy, Explore 3) are welcome.
+- Tested on the Explore Air 2, and by users on the Maker 3 and Maker 5. Reports from other machines (Maker, Joy, Explore 3) are welcome.
 
 ## License
 

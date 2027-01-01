@@ -24,6 +24,15 @@ if [ -n "$1" ]; then
             cp "$1/dlls/$dll/x86_64-windows/$dll.dll" "$OUT/x64/"
         fi
     done
+    # setupapi is only patched on Wine 11.18 and later. Drop an older copy if this set has none.
+    rm -f "$OUT/x86/setupapi.dll" "$OUT/x64/setupapi.dll"
+    if [ -f "$1/x86/setupapi.dll" ] && [ -f "$1/x64/setupapi.dll" ]; then
+        cp "$1/x86/setupapi.dll" "$OUT/x86/"
+        cp "$1/x64/setupapi.dll" "$OUT/x64/"
+    elif [ -f "$1/dlls/setupapi/i386-windows/setupapi.dll" ] && [ -f "$1/dlls/setupapi/x86_64-windows/setupapi.dll" ]; then
+        cp "$1/dlls/setupapi/i386-windows/setupapi.dll"   "$OUT/x86/"
+        cp "$1/dlls/setupapi/x86_64-windows/setupapi.dll" "$OUT/x64/"
+    fi
 fi
 [ -f "$OUT/x86/propsys.dll" ] || { echo "No patched DLLs yet: pass the build folder"; exit 1; }
 [ -f "$OUT/x86/gdiplus.dll" ] || { echo "No patched gdiplus yet: rebuild with the current patch and pass the build folder"; exit 1; }
@@ -80,5 +89,28 @@ for exe in CricutDevice.exe CricutDeviceIO.exe; do
         wine reg add "HKCU\\Software\\Wine\\AppDefaults\\$exe\\DllOverrides" /v "$dll" /d native,builtin /f >/dev/null
     done
 done
+
+# setupapi (Wine 11.18 and later): keeps the cutter's serial uppercase, as the Cricut account has it
+if [ -f "$OUT/x86/setupapi.dll" ] && [ -f "$OUT/x64/setupapi.dll" ]; then
+    for pair in "syswow64:x86" "system32:x64"; do
+        dir=${pair%%:*}; arch=${pair##*:}
+        if [ -f "$W/$dir/setupapi.dll" ] && [ ! -f "$W/$dir/setupapi.dll.orig" ]; then
+            cp "$W/$dir/setupapi.dll" "$W/$dir/setupapi.dll.orig"
+        fi
+        cp --remove-destination "$OUT/$arch/setupapi.dll" "$W/$dir/"
+    done
+    for exe in CricutDevice.exe CricutDeviceIO.exe; do
+        wine reg add "HKCU\\Software\\Wine\\AppDefaults\\$exe\\DllOverrides" /v setupapi /d native,builtin /f >/dev/null
+    done
+else
+    # An earlier run may have installed one built for another Wine version: put the original back
+    for dir in syswow64 system32; do
+        if [ -f "$W/$dir/setupapi.dll.orig" ]; then mv -f "$W/$dir/setupapi.dll.orig" "$W/$dir/setupapi.dll"; fi
+    done
+    for exe in CricutDevice.exe CricutDeviceIO.exe; do
+        wine reg delete "HKCU\\Software\\Wine\\AppDefaults\\$exe\\DllOverrides" /v setupapi /f >/dev/null 2>&1 || true
+    done
+    echo "Note: no patched setupapi here. Wine 11.18 and later may need it (README, Step 4)"
+fi
 wine reg add "HKCU\\Software\\Wine\\AppDefaults\\CricutSystemPrinter.exe\\DllOverrides" /v gdiplus /d native,builtin /f >/dev/null
 echo "Patched DLLs installed."
