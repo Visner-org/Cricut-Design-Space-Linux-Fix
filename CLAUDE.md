@@ -16,7 +16,8 @@ Tested setup: Nobara 44, WineHQ `wine-staging` 11.17, Design Space 10.7.106, Exp
 - `patches/` changes three Wine DLLs, used only by Design Space's helper exes:
   - `propsys` + `windows.devices.enumeration`: keep `plugins/device-common/CricutDevice.exe` from exiting with code 5.
   - `gdiplus`: Print Then Cut (`plugins/system-printer/CricutSystemPrinter.exe`) printed transparency as black.
-  - Two versions of the same patch, kept in sync: `wine-cricut.patch` (Wine 11.17) and `wine-11.0-cricut.patch` (11.0 stable, built but not run with Design Space). They're `git format-patch` style, applied with `patch -p1` in the Wine source tree.
+  - `setupapi` (`wine-11.18-setupapi.patch`, a separate file because 11.17 and older don't need it and it doesn't apply there): Wine 11.18 to 11.23 lowercase the USB serial, and Design Space compares it case-sensitively with the account's. Needed on a Maker 5; optional in the install script.
+  - Two versions of the main patch, kept in sync: `wine-cricut.patch` (Wine 11.17) and `wine-11.0-cricut.patch` (11.0 stable, built but not run with Design Space). They're `git format-patch` style, applied with `patch -p1` in the Wine source tree.
 - `scripts/install-patched-dlls.sh` takes a Wine build folder (`dlls/<name>/{i386,x86_64}-windows/`) or the unpacked prebuilt release zip (`x86/`, `x64/`), saves copies in `$WINEPREFIX/patched-dlls`, blanks the "Wine builtin DLL" marker at offset 0x40 so Wine won't swap in its stock copy, puts `propsys.dll` next to the helpers and all three in `system32`/`syswow64` (originals kept as `.orig`; `gdiplus` is a known DLL so it must live there, and Wine 11.21 loads `propsys` from there too), and sets `native,builtin` overrides per helper exe. With no argument it reinstalls the saved copies; needed after every Design Space version change, since that replaces the plugin folders.
 - Design Space updates/downgrades itself to the version Cricut assigns the account. Don't suggest blocking updates (`chattr +i` on `AppData/Local/app-desktop-design-updater` was dropped): the app reportedly won't start on a version other than the assigned one.
 
@@ -26,6 +27,7 @@ Full command list is in README Step 4. In short: matching Wine source + llvm-min
 
 ```bash
 make -j"$(nproc)" dlls/propsys/all dlls/windows.devices.enumeration/all dlls/gdiplus/all
+make -j"$(nproc)" dlls/setupapi/all    # Wine 11.18 and later only
 ```
 
 Close Design Space and run `wineserver -k` before installing DLLs.

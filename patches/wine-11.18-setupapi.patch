@@ -1,0 +1,29 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+Copyright (C) 2026 visner
+
+Changes to Wine (https://www.winehq.org), which is licensed under the GNU
+Lesser General Public License version 2.1 or later. These changes are under
+the same license; see COPYING.LIB in this folder.
+
+Subject: setupapi: keep device instance IDs uppercase
+
+Wine 11.18 and later lowercase the last part of a device instance ID. For a
+USB cutter that part is its serial number. Design Space compares it, case
+included, with the uppercase serial registered to the Cricut account, so it
+doesn't recognize the cutter on USB and asks for Bluetooth instead. Wine 11.17
+and older uppercase the whole ID; this does the same.
+
+For Wine 11.18 to 11.23, on top of wine-cricut.patch. Older versions don't need it.
+Apply from the Wine source root: patch -p1 < wine-11.18-setupapi.patch
+
+--- a/dlls/setupapi/devinst.c
++++ b/dlls/setupapi/devinst.c
+@@ -811,7 +811,7 @@
+     tmp = wcsrchr(device->instanceId, '\\');
+     *tmp = 0;
+     wcsupr(device->instanceId);
+-    wcslwr(tmp + 1);
++    wcsupr(tmp + 1);
+     *tmp = '\\';
+     device->set = set;
+     device->key = SETUPDI_CreateDevKey(device);
